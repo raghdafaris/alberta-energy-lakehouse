@@ -1,0 +1,9 @@
+resources:
+  dashboards:
+    aeso_market_dashboard:
+      display_name: Alberta Electricity Market
+      file_path: ../src/dashboards/aeso_market.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Dataset queries use unqualified table names; each target points them at its own gold schema.
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema_prefix}_gold
