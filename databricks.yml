@@ -20,6 +20,10 @@ variables:
   datasets:
     description: Datasets to prepare landing folders for.
     default: pool_price,alberta_internal_load,csd_generation
+  warehouse_id:
+    description: SQL warehouse that runs the dashboard queries (Free Edition's built-in warehouse).
+    lookup:
+      warehouse: Serverless Starter Warehouse
 
 targets:
   # Personal development copy. Resource names get a "[dev <user>]" prefix and schedules are paused.
