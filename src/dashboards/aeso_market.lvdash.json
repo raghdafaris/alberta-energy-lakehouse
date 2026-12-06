@@ -158,11 +158,12 @@
                   "displayName": "Price-spike hours (>= $500/MWh)",
                   "format": {
                     "type": "number-plain",
-                    "abbreviation": "compact",
+                    "abbreviation": "none",
                     "decimalPlaces": {
-                      "type": "max",
+                      "type": "exact",
                       "places": 0
-                    }
+                    },
+                    "hideGroupSeparator": false
                   }
                 }
               },
@@ -206,11 +207,12 @@
                   "displayName": "Peak Alberta demand (MW)",
                   "format": {
                     "type": "number-plain",
-                    "abbreviation": "compact",
+                    "abbreviation": "none",
                     "decimalPlaces": {
-                      "type": "max",
+                      "type": "exact",
                       "places": 0
-                    }
+                    },
+                    "hideGroupSeparator": false
                   }
                 }
               },
@@ -254,11 +256,12 @@
                   "displayName": "Settled market hours",
                   "format": {
                     "type": "number-plain",
-                    "abbreviation": "compact",
+                    "abbreviation": "none",
                     "decimalPlaces": {
-                      "type": "max",
+                      "type": "exact",
                       "places": 0
-                    }
+                    },
+                    "hideGroupSeparator": false
                   }
                 }
               },
