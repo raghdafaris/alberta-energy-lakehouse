@@ -1,0 +1,38 @@
+# Databricks Asset Bundle: Alberta energy lakehouse
+# Deploy:  databricks bundle deploy -t dev    (or -t prod)
+# Run:     databricks bundle run aeso_refresh -t dev
+
+bundle:
+  name: alberta_energy_lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog. Free Edition workspaces come with "workspace".
+    default: workspace
+  schema_prefix:
+    description: Prefix for the <prefix>_bronze, <prefix>_silver and <prefix>_gold schemas.
+  landing_schema:
+    description: Schema holding the shared landing volume (raw files are the same for every target).
+    default: alberta_energy_landing
+  datasets:
+    description: Datasets to prepare landing folders for.
+    default: pool_price,alberta_internal_load,csd_generation
+
+targets:
+  # Personal development copy. Resource names get a "[dev <user>]" prefix and schedules are paused.
+  dev:
+    mode: development
+    default: true
+    variables:
+      schema_prefix: aeso_dev
+
+  # Production copy, deployed by GitHub Actions from the main branch.
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      schema_prefix: aeso

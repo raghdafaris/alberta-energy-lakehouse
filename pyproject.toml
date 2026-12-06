@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aeso-extract"
+version = "0.1.0"
+description = "Lands public AESO electricity market data in a Databricks Unity Catalog volume."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Raghda Al-Taei" }]
+license = { text = "MIT" }
+dependencies = [
+  "requests>=2.31",
+  "databricks-sdk>=0.40",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["aeso_extract*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
