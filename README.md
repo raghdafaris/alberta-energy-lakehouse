@@ -2,9 +2,11 @@
 
 An end-to-end lakehouse for **public Alberta electricity market data** from the AESO (Alberta Electric System Operator). It lands raw API data hourly, loads it incrementally with **Auto Loader** into **bronze / silver / gold Delta tables in Unity Catalog**, models the gold layer as a **star schema**, enforces **data-quality expectations** in a **Lakeflow declarative pipeline**, and is deployed to dev and prod with **Databricks Asset Bundles** and **GitHub Actions**.
 
-> **Status:** in progress. The code, tests and CI are in place. The first full run on Databricks Free Edition and the dashboard are next. Results will be added here once they come from real runs.
+> **Status:** running on Databricks Free Edition with real AESO data from January 2024 onward. Hourly extraction, a daily pipeline refresh and CI/CD deploys are live.
 
-**Tech stack:** Python · SQL · PySpark · Databricks (Free Edition, serverless) · Delta Lake · Unity Catalog · Auto Loader · Lakeflow Spark Declarative Pipelines · AUTO CDC · Databricks Asset Bundles · GitHub Actions · AI/BI dashboards
+![Alberta Electricity Market dashboard](docs/dashboard.png)
+
+**Tech stack:** Python · SQL · PySpark · Databricks (Free Edition, serverless) · Delta Lake · Unity Catalog · Auto Loader · Lakeflow Spark Declarative Pipelines · AUTO CDC · Databricks Asset Bundles · GitHub Actions · AI/BI dashboards (deployed as code)
 
 ---
 
@@ -51,7 +53,8 @@ flowchart LR
 3. **Silver (AUTO CDC + expectations).** Types are cast, timestamps converted to Alberta time, and **AUTO CDC keeps the latest version of each hour**, ordered by extraction time.
 4. **Gold (star schema).** Materialized views for dimensions, facts and a daily aggregate.
 5. **Orchestration.** One job creates any missing schemas and the volume, then refreshes the pipeline.
-6. **CI/CD.** Pull requests run lint, unit tests and `bundle validate`. Merges to `main` deploy to **dev**, then to **prod** behind a GitHub environment approval.
+6. **Dashboard.** An AI/BI dashboard defined in `src/dashboards/aeso_market.lvdash.json` and deployed by the bundle. Each target points it at its own gold schema.
+7. **CI/CD.** Pull requests run lint, unit tests and `bundle validate`. Merges to `main` deploy to **dev**, then to **prod** behind a GitHub environment approval.
 
 ## Data model (gold)
 
@@ -154,6 +157,8 @@ Expectations are declared in the pipeline code, and their results are recorded i
 
 **Stable surrogate key for fuel type.** `xxhash64(fuel_type)` doesn't change when a new fuel type appears, unlike a row number.
 
+**Dashboard as code.** The dashboard JSON lives in the repo and is deployed by the bundle, so it is reviewed, versioned and promoted like the pipeline. Its queries use unqualified table names, and the bundle sets the catalog and schema per target.
+
 **Cost on Free Edition.** Extraction is about 1 minute an hour on free GitHub runners. The pipeline is triggered once a day (not continuous) on serverless compute. Dev and prod share one workspace and are separated by schemas (`aeso_dev_*` and `aeso_*`); development mode prefixes dev resource names and pauses dev schedules. The landing volume is shared, because raw data is the same for every environment.
 
 ## Repository layout
@@ -162,7 +167,8 @@ Expectations are declared in the pipeline code, and their results are recorded i
 ├── databricks.yml                 # bundle: variables, dev and prod targets
 ├── resources/
 │   ├── aeso_pipeline.yml          # Lakeflow pipeline (serverless)
-│   └── aeso_job.yml               # job: setup task → pipeline refresh, daily schedule
+│   ├── aeso_job.yml               # job: setup task → pipeline refresh, daily schedule
+│   └── aeso_dashboard.yml         # AI/BI dashboard, deployed per target
 ├── src/
 │   ├── aeso_extract/              # Python extractor (API client, windows, landing writers, CLI)
 │   ├── pipeline/
@@ -170,7 +176,7 @@ Expectations are declared in the pipeline code, and their results are recorded i
 │   │   ├── 02_silver.py           # typing, expectations, AUTO CDC
 │   │   └── 03_gold.sql            # star schema materialized views
 │   ├── setup/create_objects.py    # creates schemas, volume and landing folders (idempotent)
-│   └── dashboards/                # SQL behind the AI/BI dashboard
+│   └── dashboards/                # dashboard definition (.lvdash.json) and ad-hoc SQL
 ├── tests/                         # unit tests for the extractor (no network needed)
 └── .github/workflows/
     ├── ci.yml                     # lint + tests + bundle validate
@@ -210,12 +216,34 @@ databricks bundle run aeso_refresh -t dev
 
 ## Results
 
-To be added from real pipeline runs: row counts per layer, data-quality pass rates, run times, and dashboard screenshots.
+Figures from the dev target on 5 December 2026, after backfilling from 1 January 2024.
+
+| Check | Result |
+|---|---|
+| Market hours in `fact_market_hourly` | 25,676 settled hours (1 Jan 2024 → 5 Dec 2026) |
+| Bronze → silver → gold reconciliation | 25,679 distinct hours in bronze, silver and gold alike; 0 duplicate hour keys |
+| Average pool price | $47.16/MWh |
+| Price range | $0.00 to $999.99/MWh (the market floor and cap) |
+| Price-spike hours (≥ $500/MWh) | 419 |
+| Peak Alberta demand | 12,785 MW |
+| Incremental pipeline run (new hourly files only) | about 1.5 minutes on serverless |
+| Pipeline errors / warnings on the verified runs | 0 / 0 |
+
+As a cross-check, the 2024–2025 subset (17,544 hours) gives an average of $53.24/MWh and a median of $26.74/MWh, matching an independent analysis of the same AESO data.
+
+What the dashboard shows:
+- **Price rises with demand.** The average price climbs steadily from the lower demand bands to the 12,000 MW band.
+- **Evening peaks.** In every season, prices peak in the late afternoon and evening (hour ending 17–21). Winter also has a morning peak.
+- **Spikes cluster.** January 2024 had the most hours at or above $500/MWh of any month in the data.
+- **Seasonal demand.** Daily peak demand follows a clear winter-high, spring-low cycle.
+
+The first deploy surfaced two real issues, both fixed and covered in the code: Auto Loader can't infer a schema from an empty landing folder (bronze now uses explicit string schemas), and AESO sends fuel types in uppercase (the fuel dimension now normalizes them).
 
 ## Data source and credits
 
 - Data: [AESO](https://www.aeso.ca/) public API, used under the AESO API Terms of Use. No data is committed to this repository.
 - Endpoint paths and response fields were cross-checked against the open-source [gridstatus](https://github.com/gridstatus/gridstatus) library's AESO client.
+- The 2024–2025 price cross-check uses the figures published in [alberta-power-dashboard](https://github.com/Kingjr101/alberta-power-dashboard).
 - Not affiliated with or endorsed by the AESO.
 
 ## Author
