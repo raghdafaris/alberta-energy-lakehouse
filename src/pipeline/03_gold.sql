@@ -70,13 +70,13 @@ COMMENT 'Fuel types reported by AESO Current Supply & Demand. Key is a stable ha
 TBLPROPERTIES ('quality' = 'gold')
 AS
 SELECT
-  xxhash64(fuel_type)                                  AS fuel_type_key,
-  fuel_type,
-  CASE WHEN fuel_type IN ('Wind', 'Solar', 'Hydro') THEN 'Renewable'
-       WHEN fuel_type IN ('Cogeneration', 'Combined Cycle', 'Simple Cycle', 'Gas Fired Steam') THEN 'Natural gas'
-       WHEN fuel_type = 'Energy Storage' THEN 'Storage'
+  xxhash64(fuel_type)                                  AS fuel_type_key,   -- hash of the raw AESO value
+  initcap(lower(fuel_type))                            AS fuel_type,       -- AESO sends UPPERCASE names
+  CASE WHEN upper(fuel_type) IN ('WIND', 'SOLAR', 'HYDRO') THEN 'Renewable'
+       WHEN upper(fuel_type) IN ('COGENERATION', 'COMBINED CYCLE', 'SIMPLE CYCLE', 'GAS FIRED STEAM') THEN 'Natural gas'
+       WHEN upper(fuel_type) = 'ENERGY STORAGE' THEN 'Storage'
        ELSE 'Other' END                                AS fuel_group,
-  fuel_type IN ('Wind', 'Solar', 'Hydro')              AS is_renewable
+  upper(fuel_type) IN ('WIND', 'SOLAR', 'HYDRO')       AS is_renewable
 FROM (SELECT DISTINCT fuel_type FROM ${catalog}.${silver_schema}.generation_by_fuel_snapshot);
 
 
