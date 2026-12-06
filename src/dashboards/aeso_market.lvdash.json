@@ -1,0 +1,627 @@
+{
+  "datasets": [
+    {
+      "name": "ds_kpi",
+      "displayName": "Headline KPIs (settled hours)",
+      "queryLines": [
+        "SELECT count(*) AS hours_loaded, round(avg(pool_price), 2) AS avg_price, max(pool_price) AS max_price, count_if(is_price_spike) AS spike_hours, max(ail_mw) AS peak_load_mw FROM fact_market_hourly WHERE is_price_settled"
+      ]
+    },
+    {
+      "name": "ds_daily",
+      "displayName": "Daily market summary",
+      "queryLines": [
+        "SELECT d.calendar_date, a.avg_pool_price, a.on_peak_avg_price, a.off_peak_avg_price, a.peak_ail_mw, a.price_spike_hours FROM agg_daily_market a JOIN dim_date d ON a.date_key = d.date_key"
+      ]
+    },
+    {
+      "name": "ds_profile",
+      "displayName": "Price by hour of day and season",
+      "queryLines": [
+        "SELECT f.hour_ending, d.season, round(avg(f.pool_price), 2) AS avg_pool_price FROM fact_market_hourly f JOIN dim_date d ON f.date_key = d.date_key WHERE f.is_price_settled GROUP BY f.hour_ending, d.season"
+      ]
+    },
+    {
+      "name": "ds_spikes",
+      "displayName": "Price-spike hours by month",
+      "queryLines": [
+        "SELECT date_trunc('MONTH', d.calendar_date) AS month_start, count_if(f.is_price_spike) AS spike_hours FROM fact_market_hourly f JOIN dim_date d ON f.date_key = d.date_key GROUP BY 1"
+      ]
+    },
+    {
+      "name": "ds_loadband",
+      "displayName": "Price by demand level",
+      "queryLines": [
+        "SELECT CAST(floor(ail_mw / 500) * 500 AS INT) AS load_band_mw, round(avg(pool_price), 2) AS avg_pool_price, count(*) AS hours FROM fact_market_hourly WHERE is_price_settled AND ail_mw IS NOT NULL GROUP BY 1"
+      ]
+    },
+    {
+      "name": "ds_genmix",
+      "displayName": "Generation mix at the latest snapshot",
+      "queryLines": [
+        "SELECT ft.fuel_type, ft.fuel_group, g.net_generation_mw FROM fact_generation_snapshot g JOIN dim_fuel_type ft ON g.fuel_type_key = ft.fuel_type_key WHERE g.snapshot_utc = (SELECT max(snapshot_utc) FROM fact_generation_snapshot)"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Alberta Electricity Market"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "subtitle",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Public AESO data (pool price, Alberta Internal Load, generation by fuel) processed by a Databricks lakehouse: Auto Loader, bronze/silver/gold, star schema. Prices in CAD/MWh, demand in MW."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avg_price",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "sum(avg_price)",
+                      "expression": "SUM(`avg_price`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(avg_price)",
+                  "displayName": "Average pool price ($/MWh)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "CAD",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average pool price ($/MWh)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_spikes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "sum(spike_hours)",
+                      "expression": "SUM(`spike_hours`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(spike_hours)",
+                  "displayName": "Price-spike hours (>= $500/MWh)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Price-spike hours (>= $500/MWh)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_peak_load",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "sum(peak_load_mw)",
+                      "expression": "SUM(`peak_load_mw`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(peak_load_mw)",
+                  "displayName": "Peak Alberta demand (MW)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Peak Alberta demand (MW)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_hours",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpi",
+                  "fields": [
+                    {
+                      "name": "sum(hours_loaded)",
+                      "expression": "SUM(`hours_loaded`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(hours_loaded)",
+                  "displayName": "Settled market hours",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Settled market hours"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_price",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_daily",
+                  "fields": [
+                    {
+                      "name": "calendar_date",
+                      "expression": "`calendar_date`"
+                    },
+                    {
+                      "name": "avg_pool_price",
+                      "expression": "`avg_pool_price`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "calendar_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "avg_pool_price",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average pool price ($/MWh)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Daily average pool price"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_load",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_daily",
+                  "fields": [
+                    {
+                      "name": "calendar_date",
+                      "expression": "`calendar_date`"
+                    },
+                    {
+                      "name": "peak_ail_mw",
+                      "expression": "`peak_ail_mw`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "calendar_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "peak_ail_mw",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Peak demand (MW)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Daily peak Alberta demand"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "hourly_profile",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_profile",
+                  "fields": [
+                    {
+                      "name": "hour_ending",
+                      "expression": "`hour_ending`"
+                    },
+                    {
+                      "name": "avg_pool_price",
+                      "expression": "`avg_pool_price`"
+                    },
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "hour_ending",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Hour ending (market time)"
+                },
+                "y": {
+                  "fieldName": "avg_pool_price",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average pool price ($/MWh)"
+                },
+                "color": {
+                  "fieldName": "season",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Season"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average price by hour of day and season"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_spikes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_spikes",
+                  "fields": [
+                    {
+                      "name": "month_start",
+                      "expression": "`month_start`"
+                    },
+                    {
+                      "name": "spike_hours",
+                      "expression": "`spike_hours`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month_start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "spike_hours",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Hours at or above $500/MWh"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Price-spike hours by month"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "price_by_load",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_loadband",
+                  "fields": [
+                    {
+                      "name": "load_band_mw",
+                      "expression": "`load_band_mw`"
+                    },
+                    {
+                      "name": "avg_pool_price",
+                      "expression": "`avg_pool_price`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "load_band_mw",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Demand band (MW, 500 MW steps)"
+                },
+                "y": {
+                  "fieldName": "avg_pool_price",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average pool price ($/MWh)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average price by demand level"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "gen_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_genmix",
+                  "fields": [
+                    {
+                      "name": "fuel_type",
+                      "expression": "`fuel_type`"
+                    },
+                    {
+                      "name": "net_generation_mw",
+                      "expression": "`net_generation_mw`"
+                    },
+                    {
+                      "name": "fuel_group",
+                      "expression": "`fuel_group`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "fuel_type",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Fuel type"
+                },
+                "y": {
+                  "fieldName": "net_generation_mw",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net generation (MW)"
+                },
+                "color": {
+                  "fieldName": "fuel_group",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Fuel group"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Generation by fuel type (latest snapshot)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ]
+}
