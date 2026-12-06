@@ -1,0 +1,52 @@
+name: Extract AESO data
+
+# Every hour: re-read the last 3 days of prices and load (so provisional hours get their
+# settled values) and take a Current Supply & Demand snapshot. Files land in the UC volume.
+# Run manually with start/end to backfill history.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: Comma-separated datasets
+        default: pool_price,alberta_internal_load,csd_generation
+      start:
+        description: Backfill start date (YYYY-MM-DD). Leave empty for the rolling window.
+        default: ""
+      end:
+        description: Backfill end date (YYYY-MM-DD)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extract
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AESO_API_KEY: ${{ secrets.AESO_API_KEY }}
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      VOLUME_ROOT: /Volumes/workspace/alberta_energy_landing/raw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install .
+      - name: Extract and land
+        env:
+          DATASETS: ${{ inputs.datasets || 'pool_price,alberta_internal_load,csd_generation' }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          args=(--datasets "$DATASETS" --dest volume --volume-root "$VOLUME_ROOT")
+          if [ -n "$START" ]; then args+=(--start "$START" --end "$END"); fi
+          python -m aeso_extract "${args[@]}"
