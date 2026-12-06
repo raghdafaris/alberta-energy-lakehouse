@@ -1,0 +1,29 @@
+resources:
+  jobs:
+    aeso_refresh:
+      name: aeso_refresh
+      description: Create UC objects if needed, then run the bronze/silver/gold pipeline incrementally.
+      max_concurrent_runs: 1
+      # Once a day after the morning hours settle. Development mode pauses this schedule.
+      schedule:
+        quartz_cron_expression: "0 30 6 * * ?"
+        timezone_id: America/Edmonton
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: setup_objects
+          notebook_task:
+            notebook_path: ../src/setup/create_objects.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema_prefix: ${var.schema_prefix}
+              landing_schema: ${var.landing_schema}
+              datasets: ${var.datasets}
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - task_key: setup_objects
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.aeso_lakehouse.id}
+            full_refresh: false
+      tags:
+        project: alberta-energy-lakehouse

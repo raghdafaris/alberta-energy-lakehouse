@@ -1,0 +1,21 @@
+resources:
+  pipelines:
+    aeso_lakehouse:
+      name: aeso_lakehouse
+      catalog: ${var.catalog}
+      schema: ${var.schema_prefix}_bronze   # default schema; silver and gold use full names
+      serverless: true
+      channel: CURRENT
+      continuous: false                     # triggered by the job, not always-on (cost)
+      root_path: ../src/pipeline
+      libraries:
+        - glob:
+            include: ../src/pipeline/**
+      configuration:
+        catalog: ${var.catalog}
+        bronze_schema: ${var.schema_prefix}_bronze
+        silver_schema: ${var.schema_prefix}_silver
+        gold_schema: ${var.schema_prefix}_gold
+        landing_path: /Volumes/${var.catalog}/${var.landing_schema}/raw
+      tags:
+        project: alberta-energy-lakehouse
