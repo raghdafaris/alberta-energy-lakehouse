@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 1. **Extract (GitHub Actions, hourly).** `aeso_extract` calls three AESO endpoints and writes each response, unchanged, as newline-delimited JSON into a Unity Catalog volume. Every line gets envelope fields (`_extracted_at_utc`, `_window_start`, …) for lineage.
-2. **Bronze (Auto Loader).** Streaming tables pick up only new files. All columns stay strings, so a change in the API can't break ingestion. New columns are added automatically.
+2. **Bronze (Auto Loader).** Streaming tables pick up only new files. Each dataset has an explicit all-string schema, so the pipeline can start before the first file lands and a change in the API can't break ingestion. Any new field the API adds is kept in a `_rescued_data` column instead of being lost.
 3. **Silver (AUTO CDC + expectations).** Types are cast, timestamps converted to Alberta time, and **AUTO CDC keeps the latest version of each hour**, ordered by extraction time.
 4. **Gold (star schema).** Materialized views for dimensions, facts and a daily aggregate.
 5. **Orchestration.** One job creates any missing schemas and the volume, then refreshes the pipeline.
