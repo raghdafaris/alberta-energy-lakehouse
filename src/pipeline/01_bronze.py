@@ -14,14 +14,30 @@ LANDING = spark.conf.get("landing_path")  # noqa: F821
 
 BRONZE_PROPS = {"quality": "bronze"}
 
+# Explicit string schemas: the pipeline can start before the first file lands (Auto Loader
+# cannot infer a schema from an empty folder), and any field the API adds later is kept
+# in _rescued_data instead of being lost or breaking the stream.
+ENVELOPE = "_dataset STRING, _source_endpoint STRING, _extracted_at_utc STRING, " \
+    "_window_start STRING, _window_end STRING"
+SCHEMAS = {
+    "pool_price": f"{ENVELOPE}, begin_datetime_utc STRING, begin_datetime_mpt STRING, "
+    "pool_price STRING, forecast_pool_price STRING, rolling_30day_avg STRING",
+    "alberta_internal_load": f"{ENVELOPE}, begin_datetime_utc STRING, begin_datetime_mpt STRING, "
+    "alberta_internal_load STRING, forecast_alberta_internal_load STRING",
+    "csd_generation": f"{ENVELOPE}, effective_datetime_utc STRING, fuel_type STRING, "
+    "aggregated_net_generation STRING, aggregated_maximum_capability STRING, "
+    "aggregated_dispatched_contingency_reserve STRING",
+}
+
 
 def autoload(dataset: str) -> DataFrame:
     """Incrementally read new NDJSON files for one dataset. Every column stays a string."""
     return (
         spark.readStream.format("cloudFiles")  # noqa: F821
         .option("cloudFiles.format", "json")
-        .option("cloudFiles.inferColumnTypes", "false")
-        .option("cloudFiles.schemaEvolutionMode", "addNewColumns")
+        .option("cloudFiles.schemaEvolutionMode", "rescue")
+        .option("rescuedDataColumn", "_rescued_data")
+        .schema(SCHEMAS[dataset])
         .load(f"{LANDING}/{dataset}/")
         .withColumn("_source_file", F.col("_metadata.file_path"))
         .withColumn("_file_modified_at", F.col("_metadata.file_modification_time"))
